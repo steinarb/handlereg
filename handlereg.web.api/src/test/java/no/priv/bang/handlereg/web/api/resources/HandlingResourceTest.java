@@ -21,7 +21,12 @@ import static org.assertj.core.api.Assertions.*;
 
 import java.time.ZonedDateTime;
 import java.util.Arrays;
+import java.util.Optional;
+
+import javax.ws.rs.BadRequestException;
+import javax.ws.rs.ClientErrorException;
 import javax.ws.rs.InternalServerErrorException;
+import javax.ws.rs.NotFoundException;
 
 import org.junit.jupiter.api.Test;
 
@@ -60,6 +65,80 @@ class HandlingResourceTest {
         resource.handlereg = handlereg;
 
         assertThrows(InternalServerErrorException.class, () -> resource.getHandlinger(1, 0, 10));
+    }
+
+    @Test
+    void testGetHandlingeralle() {
+        var handlereg = mock(HandleregService.class);
+        when(handlereg.findTransactionsAllUsers(0, 10)).thenReturn(Arrays.asList(Transaction.with().build()));
+        var resource = new HandlingResource();
+        resource.handlereg = handlereg;
+        var handlinger = resource.getHandlingeralle(0, 10);
+        assertThat(handlinger).isNotEmpty();
+    }
+
+    @Test
+    void testGetHandling() {
+        var handlereg = mock(HandleregService.class);
+        var transaction = Transaction.with().transactionId(123).build();
+        when(handlereg.findTransaction(anyInt())).thenReturn(Optional.of(transaction));
+        var resource = new HandlingResource();
+        resource.handlereg = handlereg;
+        var handling = resource.getHandling(123);
+        assertThat(handling).isEqualTo(transaction);
+    }
+
+    @Test
+    void testGetHandlingWhenNotFound() {
+        var handlereg = mock(HandleregService.class);
+        var resource = new HandlingResource();
+        resource.handlereg = handlereg;
+        assertThatThrownBy(() -> resource.getHandling(123)).isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void testPutHandling() {
+        var handlereg = mock(HandleregService.class);
+        var transaction = Transaction.with().transactionId(123).build();
+        when(handlereg.modifyExistingTransaction(any())).thenReturn(Optional.of(transaction));
+        var resource = new HandlingResource();
+        resource.handlereg = handlereg;
+        var handling = resource.putHandling(123, transaction);
+        assertThat(handling).isEqualTo(transaction);
+    }
+
+    @Test
+    void testPutHandlingWrongTransactionId() {
+        var handlereg = mock(HandleregService.class);
+        var transaction = Transaction.with().transactionId(123).build();
+        when(handlereg.modifyExistingTransaction(any())).thenReturn(Optional.of(transaction));
+        var resource = new HandlingResource();
+        resource.handlereg = handlereg;
+        assertThatExceptionOfType(ClientErrorException.class)
+            .isThrownBy(() -> resource.putHandling(124, transaction))
+            .matches(e -> e.getResponse().getStatus() == 422)
+            .withMessage("ID in path parameter does not match ID in body");
+    }
+
+    @Test
+    void testPutHandlingNullBody() {
+        var handlereg = mock(HandleregService.class);
+        var transaction = Transaction.with().transactionId(123).build();
+        when(handlereg.modifyExistingTransaction(any())).thenReturn(Optional.of(transaction));
+        var resource = new HandlingResource();
+        resource.handlereg = handlereg;
+        assertThatExceptionOfType(BadRequestException.class)
+            .isThrownBy(() -> resource.putHandling(124, null))
+            .withMessage("Missing body");
+    }
+
+    @Test
+    void testPutHandlingWhenNotFound() {
+        var handlereg = mock(HandleregService.class);
+        var resource = new HandlingResource();
+        var transaction = Transaction.with().transactionId(123).build();
+        resource.handlereg = handlereg;
+        assertThatThrownBy(() -> resource.putHandling(123, transaction)).isInstanceOf(NotFoundException.class);
     }
 
     @Test

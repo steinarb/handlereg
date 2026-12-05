@@ -16,6 +16,7 @@ import FavoritterLeggTil from './components/FavoritterLeggTil';
 import FavoritterSlett from './components/FavoritterSlett';
 import FavoritterSorter from './components/FavoritterSorter';
 import NyButikk from './components/NyButikk';
+import EndreHandling from './components/EndreHandling';
 import EndreButikk from './components/EndreButikk';
 import Login from './components/Login';
 import Unauthorized from './components/Unauthorized';
@@ -41,6 +42,7 @@ export default function App(props) {
                 <Route exact path="/favoritter/sorter" element={<FavoritterSorter/>} />
                 <Route exact path="/favoritter" element={<Favoritter/>} />
                 <Route exact path="/nybutikk" element={<NyButikk/>} />
+                <Route exact path="/endrehandling" element={<EndreHandling/>} />
                 <Route exact path="/endrebutikk" element={<EndreButikk/>} />
                 <Route exact path="/login" element={<Login/>} />
                 <Route exact path="/unauthorized" element={<Unauthorized/>} />

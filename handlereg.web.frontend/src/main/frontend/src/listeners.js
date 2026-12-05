@@ -3,6 +3,7 @@ import { isAnyOf } from '@reduxjs/toolkit';
 import { api } from './api';
 import { VIS_KVITTERING, LOCATION_CHANGE } from './actiontypes';
 import { blankUtButikk, velgButikk } from './reducers/butikkSlice';
+import { blankUtValgtHandling } from './reducers/valgtHandlingSlice';
 
 const listenerMiddleware = createListenerMiddleware();
 
@@ -70,5 +71,12 @@ listenerMiddleware.startListening({
         }
     }
 })
+
+listenerMiddleware.startListening({
+  matcher: api.endpoints.putHandling.matchFulfilled,
+  effect: (action, listenerApi) => {
+    listenerApi.dispatch(blankUtValgtHandling());
+  },
+});
 
 export default listenerMiddleware;

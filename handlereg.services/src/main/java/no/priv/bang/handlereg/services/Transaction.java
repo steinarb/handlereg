@@ -17,10 +17,28 @@ package no.priv.bang.handlereg.services;
 
 import java.time.ZonedDateTime;
 
-public record Transaction(int transactionId, ZonedDateTime handletidspunkt, String butikk, int storeId, double belop) {
+public record Transaction(
+    int transactionId,
+    ZonedDateTime handletidspunkt,
+    String butikk,
+    int storeId,
+    double belop,
+    Integer accountId)
+{
 
     public static Builder with() {
         return new Builder();
+    }
+
+    public static Builder with(Transaction bean) {
+        var builder = new Builder();
+        builder.transactionId = bean.transactionId();
+        builder.handletidspunkt = bean.handletidspunkt();
+        builder.butikk = bean.butikk();
+        builder.storeId = bean.storeId();
+        builder.belop = bean.belop();
+        builder.accountId = bean.accountId();
+        return builder;
     }
 
     public static class Builder {
@@ -29,11 +47,12 @@ public record Transaction(int transactionId, ZonedDateTime handletidspunkt, Stri
         private String butikk;
         private int storeId = -1;
         private double belop;
+        private Integer accountId = null;
 
         private Builder() {}
 
         public Transaction build() {
-            return new Transaction(transactionId, handletidspunkt, butikk, storeId, belop);
+            return new Transaction(transactionId, handletidspunkt, butikk, storeId, belop, accountId);
         }
 
         public Builder transactionId(int transactionId) {
@@ -58,6 +77,11 @@ public record Transaction(int transactionId, ZonedDateTime handletidspunkt, Stri
 
         public Builder belop(double belop) {
             this.belop = belop;
+            return this;
+        }
+
+        public Builder accountId(int accountId) {
+            this.accountId  = accountId;
             return this;
         }
     }

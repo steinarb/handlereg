@@ -15,14 +15,20 @@ package no.priv.bang.handlereg.web.api.resources;
  * under the License.
  */
 
+import static java.util.Optional.ofNullable;
+
 import java.util.List;
 
 import javax.inject.Inject;
+import javax.ws.rs.BadRequestException;
+import javax.ws.rs.ClientErrorException;
 import javax.ws.rs.Consumes;
 import javax.ws.rs.DefaultValue;
 import javax.ws.rs.GET;
 import javax.ws.rs.InternalServerErrorException;
+import javax.ws.rs.NotFoundException;
 import javax.ws.rs.POST;
+import javax.ws.rs.PUT;
 import javax.ws.rs.Path;
 import javax.ws.rs.PathParam;
 import javax.ws.rs.Produces;
@@ -77,5 +83,32 @@ public class HandlingResource {
             logger.error(message, e);
             throw new InternalServerErrorException(message + ", see the log for details");
         }
+    }
+
+    @GET
+    @Path("/handlingeralle")
+    public List<Transaction> getHandlingeralle(
+        @DefaultValue("1") @QueryParam("pagenumber") int pagenumber,
+        @DefaultValue("10") @QueryParam("pagesize") int pagesize)
+    {
+        return handlereg.findTransactionsAllUsers(pagenumber, pagesize);
+    }
+
+    @GET
+    @Path("/handling/{transactionid}")
+    public Transaction getHandling(@PathParam("transactionid") int transactionId) {
+        return handlereg.findTransaction(transactionId).orElseThrow(() -> new NotFoundException());
+    }
+
+    @PUT
+    @Path("/handling/{transactionid}")
+    public Transaction putHandling(@PathParam("transactionid") int transactionId, Transaction handling) {
+        ofNullable(handling).orElseThrow(() -> new BadRequestException("Missing body"));
+
+        if (transactionId != handling.transactionId()) {
+            throw new ClientErrorException("ID in path parameter does not match ID in body", 422);
+        }
+
+        return handlereg.modifyExistingTransaction(handling).orElseThrow(() -> new NotFoundException());
     }
 }

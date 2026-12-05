@@ -7,6 +7,7 @@ import handletidspunkt from './handletidspunktReducer';
 import belop from './belopReducer';
 import viskvittering from './viskvitteringReducer';
 import favorittbutikk from './favorittbutikkReducer';
+import valgtHandling from './valgtHandlingSlice';
 
 export default (basename) => combineReducers({
     loginresultat,
@@ -16,5 +17,6 @@ export default (basename) => combineReducers({
     belop,
     viskvittering,
     favorittbutikk,
+    valgtHandling,
     basename: createReducer(basename, (builder) => builder),
 });

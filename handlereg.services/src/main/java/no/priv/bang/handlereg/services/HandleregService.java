@@ -1,5 +1,6 @@
+package no.priv.bang.handlereg.services;
 /*
- * Copyright 2019-2025 Steinar Bang
+ * Copyright 2019-2026 Steinar Bang
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,9 +14,9 @@
  * See the License for the specific language governing permissions and limitations
  * under the License.
  */
-package no.priv.bang.handlereg.services;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface HandleregService {
 
@@ -23,9 +24,17 @@ public interface HandleregService {
 
     List<Transaction> findTransactions(int accountId, int pageNumber, int pageSize);
 
+    List<Transaction> findTransactionsAllUsers(int pageNumber, int pageSize);
+
     Oversikt registrerHandling(NyHandling handling);
 
+    Optional<Transaction> findTransaction(int transactionId);
+
+    Optional<Transaction> modifyExistingTransaction(Transaction modifiedTransaction);
+
     List<Butikk> finnButikker();
+
+    List<Account> findAccounts();
 
     List<Butikk> leggTilButikk(Butikk nybutikk);
 

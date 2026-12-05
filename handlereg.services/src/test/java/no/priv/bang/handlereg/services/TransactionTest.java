@@ -1,5 +1,5 @@
 /*
- * Copyright 2018-2024 Steinar Bang
+ * Copyright 2018-2026 Steinar Bang
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,6 +15,7 @@
  */
 package no.priv.bang.handlereg.services;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.ZonedDateTime;
@@ -31,12 +32,14 @@ class TransactionTest {
             .butikk("Spar fjellheimen")
             .storeId(101)
             .belop(107.0)
+            .accountId(2)
             .build();
         assertEquals(1, bean.transactionId());
         assertEquals(now, bean.handletidspunkt());
         assertEquals("Spar fjellheimen", bean.butikk());
         assertEquals(101, bean.storeId());
         assertEquals(107.0, bean.belop(), 1.0);
+        assertEquals(2, bean.accountId());
     }
 
     @Test
@@ -47,6 +50,22 @@ class TransactionTest {
         assertNull(bean.butikk());
         assertEquals(-1, bean.storeId());
         assertEquals(0.0, bean.belop(), 1.0);
+        assertNull(bean.accountId());
+    }
+
+    @Test
+    void testCopy() {
+        var now = ZonedDateTime.now();
+        var bean = Transaction.with()
+            .transactionId(1)
+            .handletidspunkt(now)
+            .butikk("Spar fjellheimen")
+            .storeId(101)
+            .belop(107.0)
+            .accountId(2)
+            .build();
+        var beanCopy = Transaction.with(bean).build();
+        assertThat(beanCopy).isEqualTo(bean);
     }
 
 }

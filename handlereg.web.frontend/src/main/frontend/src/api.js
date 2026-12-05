@@ -17,7 +17,16 @@ export const api = createApi({
             },
             query: ({ queryArg, pageParam }) => '/handlinger/' + queryArg.toString() + '?pagenumber=' + pageParam, providesTags: ['Handlinger']
         }),
+        getHandlingeralle: builder.infiniteQuery({
+            infiniteQueryOptions: {
+                initialPageParam: 0,
+                getNextPageParam: (lastPage, allPages, lastPageParam) => lastPageParam + 1,
+            },
+            query: ({ pageParam }) => '/handlingeralle?pagenumber=' + pageParam, providesTags: ['Handlinger']
+        }),
+        getHandling: builder.query({ query: (transactionid) => `/handling/${transactionid}` }),
         getButikker: builder.query({ query: () => '/butikker' }),
+        getAccounts: builder.query({ query: () => '/accounts' }),
         getFavoritter: builder.query({ query: (username) => '/favoritter?username=' + username }),
         getSumButikk: builder.query({ query: () => '/statistikk/sumbutikk', providesTags: ['Handlinger'] }),
         getHandlingerButikk: builder.query({ query: () => '/statistikk/handlingerbutikk', providesTags: ['Handlinger'] }),
@@ -26,6 +35,7 @@ export const api = createApi({
         getSumYearMonth: builder.query({ query: () => '/statistikk/sumyearmonth', providesTags: ['Handlinger'] }),
         postLogin: builder.mutation({ query: (body) => ({url: '/login', method: 'POST', body }) }),
         getLogout: builder.mutation({ query: () => ({url: '/logout', method: 'GET' }) }),
+        putHandling: builder.mutation({ query: ({ transactionId, body }) => ({ url: `/handling/${transactionId}`, method: "PUT", body }), invalidatesTags: ['Handlinger']}),
         postNyhandling: builder.mutation({
             query: (body) => ({url: '/nyhandling', method: 'POST', body }),
             async onQueryStarted(body, { dispatch, queryFulfilled }) {
@@ -100,7 +110,10 @@ export const {
     useGetLogintilstandQuery,
     useGetOversiktQuery,
     useGetHandlingerInfiniteQuery,
+    useGetHandlingeralleInfiniteQuery,
+    useGetHandlingQuery,
     useGetButikkerQuery,
+    useGetAccountsQuery,
     useGetFavoritterQuery,
     useGetSumButikkQuery,
     useGetHandlingerButikkQuery,
@@ -109,6 +122,7 @@ export const {
     useGetSumYearMonthQuery,
     usePostLoginMutation,
     useGetLogoutMutation,
+    usePutHandlingMutation,
     usePostNyhandlingMutation,
     usePostEndrebutikkMutation,
     usePostNybutikkMutation,

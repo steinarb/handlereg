@@ -28,6 +28,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 import javax.servlet.ServletConfig;
 import javax.servlet.ServletContext;
@@ -169,6 +170,83 @@ class HandleregWebApiTest extends ShiroTestBase {
     }
 
     @Test
+    void testGetHandlingeralle() throws Exception {
+        var handlereg = mock(HandleregService.class);
+        when(handlereg.findTransactions(1, 0, 10)).thenReturn(Arrays.asList(Transaction.with().build()));
+        var servlet = simulateDSComponentActivationAndWebWhiteboardConfiguration(handlereg);
+        var request = buildGetUrl("/handlingeralle");
+        var response = new MockHttpServletResponse();
+
+        loginUser(request, response, "jd", "johnnyBoi");
+        servlet.service(request, response);
+        assertEquals(200, response.getStatus());
+    }
+
+    @Test
+    void testGetHandling() throws Exception {
+        var handlereg = mock(HandleregService.class);
+        var transaction = Transaction.with().transactionId(124).build();
+        when(handlereg.findTransaction(anyInt())).thenReturn(Optional.of(transaction));
+        var servlet = simulateDSComponentActivationAndWebWhiteboardConfiguration(handlereg);
+        var request = buildGetUrl("/handling/124");
+        var response = new MockHttpServletResponse();
+
+        loginUser(request, response, "jd", "johnnyBoi");
+        servlet.service(request, response);
+        assertEquals(200, response.getStatus());
+    }
+
+    @Test
+    void testGetHandlingWhenNotFound() throws Exception {
+        var handlereg = mock(HandleregService.class);
+        var servlet = simulateDSComponentActivationAndWebWhiteboardConfiguration(handlereg);
+        var request = buildGetUrl("/handling/124");
+        var response = new MockHttpServletResponse();
+
+        loginUser(request, response, "jd", "johnnyBoi");
+        servlet.service(request, response);
+        assertEquals(404, response.getStatus());
+    }
+
+    @Test
+    void testPutHandling() throws Exception {
+        var handlereg = mock(HandleregService.class);
+        var transaction = Transaction.with().transactionId(124).build();
+        when(handlereg.modifyExistingTransaction(any())).thenReturn(Optional.of(transaction));
+        var servlet = simulateDSComponentActivationAndWebWhiteboardConfiguration(handlereg);
+        var postBody = mapper.writeValueAsString(transaction);
+        var request = buildRequest("/handling/124")
+            .setMethod("PUT")
+            .setContentType(MediaType.APPLICATION_JSON)
+            .addHeader("Content-Type", MediaType.APPLICATION_JSON)
+            .setBodyContent(postBody);
+        var response = new MockHttpServletResponse();
+
+        loginUser(request, response, "jd", "johnnyBoi");
+        servlet.service(request, response);
+        assertEquals(200, response.getStatus());
+    }
+
+    @Test
+    void testPutHandlingWrongTransactionId() throws Exception {
+        var handlereg = mock(HandleregService.class);
+        var transaction = Transaction.with().transactionId(124).build();
+        when(handlereg.modifyExistingTransaction(any())).thenReturn(Optional.of(transaction));
+        var servlet = simulateDSComponentActivationAndWebWhiteboardConfiguration(handlereg);
+        var postBody = mapper.writeValueAsString(transaction);
+        var request = buildRequest("/handling/123")
+            .setMethod("PUT")
+            .setContentType(MediaType.APPLICATION_JSON)
+            .addHeader("Content-Type", MediaType.APPLICATION_JSON)
+            .setBodyContent(postBody);
+        var response = new MockHttpServletResponse();
+
+        loginUser(request, response, "jd", "johnnyBoi");
+        servlet.service(request, response);
+        assertEquals(422, response.getStatus());
+    }
+
+    @Test
     void testPostNyhandlinger() throws Exception {
         var handlereg = mock(HandleregService.class);
         var oversikt = Oversikt.with()
@@ -205,6 +283,20 @@ class HandleregWebApiTest extends ShiroTestBase {
         when(handlereg.finnButikker()).thenReturn(Arrays.asList(Butikk.with().build()));
         var servlet = simulateDSComponentActivationAndWebWhiteboardConfiguration(handlereg);
         var request = buildGetUrl("/butikker");
+
+        var response = new MockHttpServletResponse();
+
+        loginUser(request, response, "jd", "johnnyBoi");
+        servlet.service(request, response);
+        assertEquals(200, response.getStatus());
+    }
+
+    @Test
+    void testGetAccounts() throws Exception {
+        var handlereg = mock(HandleregService.class);
+        when(handlereg.finnButikker()).thenReturn(Arrays.asList(Butikk.with().build()));
+        var servlet = simulateDSComponentActivationAndWebWhiteboardConfiguration(handlereg);
+        var request = buildGetUrl("/accounts");
 
         var response = new MockHttpServletResponse();
 

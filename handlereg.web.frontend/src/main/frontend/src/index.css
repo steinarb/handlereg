@@ -242,3 +242,10 @@
         float: right;
     }
 }
+
+.stickyTop {
+    position: sticky;
+    top: 3em;
+    background-color: white;
+    z-index: 10;
+}

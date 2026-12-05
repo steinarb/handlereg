@@ -43,6 +43,8 @@ import no.priv.bang.handlereg.services.Favorittpar;
 import no.priv.bang.handlereg.services.NyFavoritt;
 import no.priv.bang.handlereg.services.HandleregException;
 import no.priv.bang.handlereg.services.NyHandling;
+import no.priv.bang.handlereg.services.Transaction;
+import no.priv.bang.jdbc.sqldumper.ResultSetSqlDumper;
 import no.priv.bang.osgi.service.mocks.logservice.MockLogService;
 import no.priv.bang.osgiservice.users.User;
 import no.priv.bang.osgiservice.users.UserManagementService;
@@ -178,6 +180,65 @@ class HandleregServiceProviderTest {
     }
 
     @Test
+    void testHentHandlingerAlleBrukere() {
+        var logservice = new MockLogService();
+        var handlereg = new HandleregServiceProvider();
+        var useradmin = mock(UserManagementService.class);
+        handlereg.setLogservice(logservice);
+        handlereg.setDatasource(datasource);
+        handlereg.setUseradmin(useradmin);
+        handlereg.activate();
+
+        var handlingerJod = handlereg.findTransactionsAllUsers(0, 10);
+        assertThat(handlingerJod).hasSize(10);
+    }
+
+    @Test
+    void testHentHandlingerAlleBrukereSisteSide() {
+        var dumper = new ResultSetSqlDumper();
+        var logservice = new MockLogService();
+        var handlereg = new HandleregServiceProvider();
+        var useradmin = mock(UserManagementService.class);
+        handlereg.setLogservice(logservice);
+        handlereg.setDatasource(datasource);
+        handlereg.setUseradmin(useradmin);
+        handlereg.activate();
+
+        var numberOfTransactions = dumper.prettyPrintSqlQuery(datasource, "select count(*) as transaction_count from transactions t join stores s on s.store_id=t.store_id");
+        System.out.println("transactions before: " + numberOfTransactions);
+        var handlingerJod = handlereg.findTransactionsAllUsers(435, 10);
+        assertThat(handlingerJod).hasSizeLessThan(10).isNotEmpty();
+    }
+
+    @Test
+    void testHentHandlingerAlleBrukereLangtForbiSlutt() {
+        var logservice = new MockLogService();
+        var handlereg = new HandleregServiceProvider();
+        var useradmin = mock(UserManagementService.class);
+        handlereg.setLogservice(logservice);
+        handlereg.setDatasource(datasource);
+        handlereg.setUseradmin(useradmin);
+        handlereg.activate();
+
+        var handlingerJod = handlereg.findTransactionsAllUsers(2000, 10);
+        assertThat(handlingerJod).isEmpty();
+    }
+
+    @Test
+    void testHentHandlingerAlleBrukereMedDbFeil() throws Exception {
+        var logservice = new MockLogService();
+        var mockdb = createMockDbWithResultSetThatThrowsExceptionWhenIterated();
+        var useradmin = mock(UserManagementService.class);
+        var handlereg = new HandleregServiceProvider();
+        handlereg.setLogservice(logservice);
+        handlereg.setDatasource(mockdb);
+        handlereg.setUseradmin(useradmin);
+        handlereg.activate();
+
+        assertThrows(HandleregException.class, () -> handlereg.findTransactionsAllUsers(0, 10));
+    }
+
+    @Test
     void testRegistrerHandling() {
         var logservice = new MockLogService();
         var handlereg = new HandleregServiceProvider();
@@ -229,6 +290,78 @@ class HandleregServiceProviderTest {
     }
 
     @Test
+    void testEndreHandling() throws Exception {
+        var datasource1 = createDataSourceAndAddSchema("handlereg1");
+        var logservice = new MockLogService();
+        logservice.setTraceEnabled(true);
+        var handlereg = new HandleregServiceProvider();
+        var useradmin = mock(UserManagementService.class);
+        handlereg.setLogservice(logservice);
+        handlereg.setDatasource(datasource1);
+        handlereg.setUseradmin(useradmin);
+        handlereg.activate();
+
+        var sistehandlingId = handlereg.findTransactionsAllUsers(0, 1).getLast().transactionId();
+        var sistehandling = handlereg.findTransaction(sistehandlingId);
+        assertThat(sistehandling).isNotEmpty();
+        var modifisertHandling = Transaction.with(sistehandling.get())
+            .handletidspunkt(ZonedDateTime.now())
+            .storeId(3)
+            .belop(201.10)
+            .accountId(2)
+            .build();
+        var oppdatertHandling = handlereg.modifyExistingTransaction(modifisertHandling);
+        assertThat(oppdatertHandling).hasValue(modifisertHandling);
+    }
+
+    @Test
+    void testFindTransactionNoResults() {
+        var logservice = new MockLogService();
+        logservice.setTraceEnabled(true);
+        var handlereg = new HandleregServiceProvider();
+        var useradmin = mock(UserManagementService.class);
+        handlereg.setLogservice(logservice);
+        handlereg.setDatasource(datasource);
+        handlereg.setUseradmin(useradmin);
+        handlereg.activate();
+
+        var missingTransaction = handlereg.findTransaction(7000);
+        assertThat(missingTransaction).isEmpty();
+    }
+
+    @Test
+    void testFindTransactionThrowException() throws Exception {
+        var datasourceThrowsException = mock(DataSource.class);
+        when(datasourceThrowsException.getConnection()).thenThrow(SQLException.class);
+        var logservice = new MockLogService();
+        logservice.setTraceEnabled(true);
+        var handlereg = new HandleregServiceProvider();
+        var useradmin = mock(UserManagementService.class);
+        handlereg.setLogservice(logservice);
+        handlereg.setDatasource(datasourceThrowsException);
+        handlereg.setUseradmin(useradmin);
+        handlereg.activate();
+
+        assertThatThrownBy(() -> handlereg.findTransaction(124)).isInstanceOf(HandleregException.class);
+    }
+
+    @Test
+    void testModifyExistingTransactionThrowException() throws Exception {
+        var datasourceThrowsException = mock(DataSource.class);
+        when(datasourceThrowsException.getConnection()).thenThrow(SQLException.class);
+        var logservice = new MockLogService();
+        logservice.setTraceEnabled(true);
+        var handlereg = new HandleregServiceProvider();
+        var useradmin = mock(UserManagementService.class);
+        handlereg.setLogservice(logservice);
+        handlereg.setDatasource(datasourceThrowsException);
+        handlereg.setUseradmin(useradmin);
+        handlereg.activate();
+
+        assertThatThrownBy(() -> handlereg.modifyExistingTransaction(Transaction.with().build())).isInstanceOf(HandleregException.class);
+    }
+
+    @Test
     void testFinnButikker() {
         var logservice = new MockLogService();
         var useradmin = mock(UserManagementService.class);
@@ -243,6 +376,37 @@ class HandleregServiceProviderTest {
     }
 
     @Test
+    void testFindAccounts() {
+        var logservice = new MockLogService();
+        var useradmin = mock(UserManagementService.class);
+        var handlereg = new HandleregServiceProvider();
+        handlereg.setLogservice(logservice);
+        handlereg.setDatasource(datasource);
+        handlereg.setUseradmin(useradmin);
+        handlereg.activate();
+
+        var accounts = handlereg.findAccounts();
+        assertThat(accounts).hasSize(2);
+    }
+
+    @Test
+    void testFindAccountsMedDbFeil() throws Exception {
+        var logservice = new MockLogService();
+        var useradmin = mock(UserManagementService.class);
+        var datasourceThrowsException = mock(DataSource.class);
+        when(datasourceThrowsException.getConnection()).thenThrow(SQLException.class);
+        var handlereg = new HandleregServiceProvider();
+        handlereg.setLogservice(logservice);
+        handlereg.setDatasource(datasourceThrowsException);
+        handlereg.setUseradmin(useradmin);
+        handlereg.activate();
+
+        assertThatThrownBy(() -> handlereg.findAccounts())
+            .isInstanceOf(HandleregException.class)
+            .hasMessage("Failed to retrieve a list of accounts");
+    }
+
+    @Test
     void testRegistrerHandlingMedDbFeil() throws Exception {
         var logservice = new MockLogService();
         var mockdb = createMockDbThrowingException();
@@ -250,7 +414,7 @@ class HandleregServiceProviderTest {
         var handlereg = new HandleregServiceProvider();
         handlereg.setLogservice(logservice);
         handlereg.setDatasource(mockdb);
-        handlereg.setUseradmin(useradmin);
+            handlereg.setUseradmin(useradmin);
         handlereg.activate();
 
         var nyttBelop = 510;
@@ -260,8 +424,8 @@ class HandleregServiceProviderTest {
             .accountid(1)
             .storeId(1)
             .belop(nyttBelop)
-            .handletidspunkt(now)
-            .build();
+              .handletidspunkt(now)
+                  .build();
         assertThrows(HandleregException.class, () -> handlereg.registrerHandling(nyHandling));
     }
 
@@ -284,14 +448,14 @@ class HandleregServiceProviderTest {
         var logservice = new MockLogService();
         var useradmin = mock(UserManagementService.class);
         var handlereg = new HandleregServiceProvider();
-        handlereg.setLogservice(logservice);
+            handlereg.setLogservice(logservice);
         handlereg.setDatasource(datasource);
         handlereg.setUseradmin(useradmin);
         handlereg.activate();
 
         var butikkerFoerOppdatering = handlereg.finnButikker();
         var nybutikk = Butikk.with().butikknavn(" Spar fjellheimen  ").build();
-        var butikker = handlereg.leggTilButikk(nybutikk);
+            var butikker = handlereg.leggTilButikk(nybutikk);
         assertThat(butikker).hasSizeGreaterThan(butikkerFoerOppdatering.size());
         var sisteButikk = butikker.get(butikker.size()-1);
         assertThat(sisteButikk.butikknavn()).isEqualTo("Spar fjellheimen");
@@ -332,7 +496,7 @@ class HandleregServiceProviderTest {
         assertThat(oppdatertButikk.butikknavn()).isEqualTo(nyttButikkNavn.trim());
     }
 
-    @Test
+            @Test
     void testEndreButikkMedIdSomIkkeFinnes() {
         var logservice = new MockLogService();
         var useradmin = mock(UserManagementService.class);
@@ -365,7 +529,7 @@ class HandleregServiceProviderTest {
 
         var dummyButikk = Butikk.with().build();
         var e = assertThrows(HandleregException.class, () -> handlereg.endreButikk(dummyButikk));
-        assertThat(e.getMessage()).startsWith("Failed to insert store");
+                                                                                                  assertThat(e.getMessage()).startsWith("Failed to insert store");
     }
 
     @Test
@@ -395,7 +559,7 @@ class HandleregServiceProviderTest {
         handlereg.setLogservice(logservice);
         handlereg.setDatasource(mockdb);
         handlereg.setUseradmin(useradmin);
-        handlereg.activate();
+            handlereg.activate();
 
         var nesteLedigeRekkefolge = handlereg.finnNesteLedigeRekkefolgeForGruppe(1);
         assertEquals(0, nesteLedigeRekkefolge);
@@ -431,273 +595,273 @@ class HandleregServiceProviderTest {
 
     @Test
     void testSumOverButikkMedDbFeil() throws Exception {
-        var logservice = new MockLogService();
-        var mockdb = createMockDbThrowingException();
-        var useradmin = mock(UserManagementService.class);
-        var handlereg = new HandleregServiceProvider();
-        handlereg.setLogservice(logservice);
-        handlereg.setDatasource(mockdb);
-        handlereg.setUseradmin(useradmin);
-        handlereg.activate();
+    var logservice = new MockLogService();
+    var mockdb = createMockDbThrowingException();
+    var useradmin = mock(UserManagementService.class);
+    var handlereg = new HandleregServiceProvider();
+    handlereg.setLogservice(logservice);
+    handlereg.setDatasource(mockdb);
+    handlereg.setUseradmin(useradmin);
+    handlereg.activate();
 
-        assertThat(logservice.getLogmessages()).isEmpty(); // verify precondition
-        var sumOverButikk = handlereg.sumOverButikk();
-        assertThat(sumOverButikk).isEmpty();
+    assertThat(logservice.getLogmessages()).isEmpty(); // verify precondition
+    var sumOverButikk = handlereg.sumOverButikk();
+    assertThat(sumOverButikk).isEmpty();
         assertThat(logservice.getLogmessages()).isNotEmpty(); // verify warning has been logged
-    }
+}
 
     @Test
     void testAntallHandlerIButikk() {
         var logservice = new MockLogService();
         var useradmin = mock(UserManagementService.class);
         var handlereg = new HandleregServiceProvider();
-        handlereg.setLogservice(logservice);
-        handlereg.setDatasource(datasource);
-        handlereg.setUseradmin(useradmin);
-        handlereg.activate();
+    handlereg.setLogservice(logservice);
+    handlereg.setDatasource(datasource);
+    handlereg.setUseradmin(useradmin);
+    handlereg.activate();
 
-        var antallHandlerIButikk = handlereg.antallHandlingerIButikk();
-        assertThat(antallHandlerIButikk).isNotEmpty();
-    }
+    var antallHandlerIButikk = handlereg.antallHandlingerIButikk();
+    assertThat(antallHandlerIButikk).isNotEmpty();
+}
 
-    @Test
+@Test
     void testAntallHandlerIButikkMedDbFeil() throws Exception {
-        var logservice = new MockLogService();
-        var mockdb = createMockDbThrowingException();
-        var useradmin = mock(UserManagementService.class);
-        var handlereg = new HandleregServiceProvider();
-        handlereg.setLogservice(logservice);
-        handlereg.setDatasource(mockdb);
-        handlereg.setUseradmin(useradmin);
-        handlereg.activate();
+    var logservice = new MockLogService();
+    var mockdb = createMockDbThrowingException();
+    var useradmin = mock(UserManagementService.class);
+    var handlereg = new HandleregServiceProvider();
+    handlereg.setLogservice(logservice);
+    handlereg.setDatasource(mockdb);
+    handlereg.setUseradmin(useradmin);
+    handlereg.activate();
 
-        assertThat(logservice.getLogmessages()).isEmpty(); // verify precondition
-        var antallHandlerIButikk = handlereg.antallHandlingerIButikk();
-        assertThat(antallHandlerIButikk).isEmpty();
-        assertThat(logservice.getLogmessages()).isNotEmpty(); // verify warning has been logged
-    }
+    assertThat(logservice.getLogmessages()).isEmpty(); // verify precondition
+    var antallHandlerIButikk = handlereg.antallHandlingerIButikk();
+    assertThat(antallHandlerIButikk).isEmpty();
+    assertThat(logservice.getLogmessages()).isNotEmpty(); // verify warning has been logged
+}
 
-    @Test
+@Test
     void testSisteHandelIButikk() {
-        var logservice = new MockLogService();
-        var useradmin = mock(UserManagementService.class);
-        var handlereg = new HandleregServiceProvider();
+    var logservice = new MockLogService();
+    var useradmin = mock(UserManagementService.class);
+    var handlereg = new HandleregServiceProvider();
         handlereg.setLogservice(logservice);
         handlereg.setDatasource(datasource);
-        handlereg.setUseradmin(useradmin);
-        handlereg.activate();
+    handlereg.setUseradmin(useradmin);
+    handlereg.activate();
 
-        var sisteHandelIButikk = handlereg.sisteHandelIButikk();
+    var sisteHandelIButikk = handlereg.sisteHandelIButikk();
         assertThat(sisteHandelIButikk).isNotEmpty();
-    }
+}
 
-    @Test
+@Test
     void testSisteHandelIButikkMedDbFeil() throws Exception {
-        var logservice = new MockLogService();
-        var mockdb = createMockDbThrowingException();
-        var useradmin = mock(UserManagementService.class);
-        var handlereg = new HandleregServiceProvider();
-        handlereg.setLogservice(logservice);
-        handlereg.setDatasource(mockdb);
-        handlereg.setUseradmin(useradmin);
-        handlereg.activate();
+    var logservice = new MockLogService();
+    var mockdb = createMockDbThrowingException();
+    var useradmin = mock(UserManagementService.class);
+    var handlereg = new HandleregServiceProvider();
+    handlereg.setLogservice(logservice);
+    handlereg.setDatasource(mockdb);
+    handlereg.setUseradmin(useradmin);
+    handlereg.activate();
 
-        assertThat(logservice.getLogmessages()).isEmpty(); // verify precondition
-        var sisteHandelIButikk = handlereg.sisteHandelIButikk();
-        assertThat(sisteHandelIButikk).isEmpty();
-        assertThat(logservice.getLogmessages()).isNotEmpty(); // verify warning has been logged
-    }
+    assertThat(logservice.getLogmessages()).isEmpty(); // verify precondition
+    var sisteHandelIButikk = handlereg.sisteHandelIButikk();
+    assertThat(sisteHandelIButikk).isEmpty();
+    assertThat(logservice.getLogmessages()).isNotEmpty(); // verify warning has been logged
+}
 
-    @Test
+@Test
     void testTotaltHandlebelopPrAar() {
-        var logservice = new MockLogService();
-        var useradmin = mock(UserManagementService.class);
-        var handlereg = new HandleregServiceProvider();
-        handlereg.setLogservice(logservice);
-        handlereg.setDatasource(datasource);
-        handlereg.setUseradmin(useradmin);
+    var logservice = new MockLogService();
+    var useradmin = mock(UserManagementService.class);
+    var handlereg = new HandleregServiceProvider();
+    handlereg.setLogservice(logservice);
+    handlereg.setDatasource(datasource);
+                                         handlereg.setUseradmin(useradmin);
         handlereg.activate();
 
         var totaltHandlebelopPrAar = handlereg.totaltHandlebelopPrAar();
         assertThat(totaltHandlebelopPrAar).isNotEmpty();
         var forsteHandlebelopPrAar = totaltHandlebelopPrAar.get(0);
         assertThat(forsteHandlebelopPrAar.year()).isEqualTo(Year.now());
-    }
+                                         }
 
     @Test
     void testTotaltHandlebelopPrAarMedDbFeil() throws Exception {
         var logservice = new MockLogService();
         var mockdb = createMockDbThrowingException();
         var useradmin = mock(UserManagementService.class);
-        var handlereg = new HandleregServiceProvider();
-        handlereg.setLogservice(logservice);
+    var handlereg = new HandleregServiceProvider();
+    handlereg.setLogservice(logservice);
         handlereg.setDatasource(mockdb);
-        handlereg.setUseradmin(useradmin);
-        handlereg.activate();
+    handlereg.setUseradmin(useradmin);
+    handlereg.activate();
 
-        assertThat(logservice.getLogmessages()).isEmpty(); // verify precondition
-        var totaltHandlebelopPrAar = handlereg.totaltHandlebelopPrAar();
-        assertThat(totaltHandlebelopPrAar).isEmpty();
-        assertThat(logservice.getLogmessages()).isNotEmpty(); // verify warning has been logged
-    }
+    assertThat(logservice.getLogmessages()).isEmpty(); // verify precondition
+    var totaltHandlebelopPrAar = handlereg.totaltHandlebelopPrAar();
+                                                                     assertThat(totaltHandlebelopPrAar).isEmpty();
+    assertThat(logservice.getLogmessages()).isNotEmpty(); // verify warning has been logged
+}
 
-    @Test
+@Test
     void testTotaltHandlebelopPrAarOgMaaned() {
-        var logservice = new MockLogService();
-        var useradmin = mock(UserManagementService.class);
-        var handlereg = new HandleregServiceProvider();
-        handlereg.setLogservice(logservice);
-        handlereg.setDatasource(datasource);
-        handlereg.setUseradmin(useradmin);
-        handlereg.activate();
+    var logservice = new MockLogService();
+    var useradmin = mock(UserManagementService.class);
+    var handlereg = new HandleregServiceProvider();
+    handlereg.setLogservice(logservice);
+    handlereg.setDatasource(datasource);
+    handlereg.setUseradmin(useradmin);
+    handlereg.activate();
 
-        var totaltHandlebelopPrAarOgMaaned = handlereg.totaltHandlebelopPrAarOgMaaned();
-        assertThat(totaltHandlebelopPrAarOgMaaned).isNotEmpty();
-        var forsteTotaltHandlebelopPrAarOgMaaned = totaltHandlebelopPrAarOgMaaned.get(0);
-        assertThat(forsteTotaltHandlebelopPrAarOgMaaned.year()).isEqualTo(Year.now());
-        assertThat(forsteTotaltHandlebelopPrAarOgMaaned.month()).isEqualTo(LocalDate.now().getMonth());
-    }
+    var totaltHandlebelopPrAarOgMaaned = handlereg.totaltHandlebelopPrAarOgMaaned();
+    assertThat(totaltHandlebelopPrAarOgMaaned).isNotEmpty();
+    var forsteTotaltHandlebelopPrAarOgMaaned = totaltHandlebelopPrAarOgMaaned.get(0);
+    assertThat(forsteTotaltHandlebelopPrAarOgMaaned.year()).isEqualTo(Year.now());
+    assertThat(forsteTotaltHandlebelopPrAarOgMaaned.month()).isEqualTo(LocalDate.now().getMonth());
+}
 
-    @Test
+@Test
     void testTotaltHandlebelopPrAarOgMaanedMedDbFeil() throws Exception {
-        var logservice = new MockLogService();
-        var mockdb = createMockDbThrowingException();
-        var useradmin = mock(UserManagementService.class);
-        var handlereg = new HandleregServiceProvider();
-        handlereg.setLogservice(logservice);
-        handlereg.setDatasource(mockdb);
-        handlereg.setUseradmin(useradmin);
-        handlereg.activate();
+    var logservice = new MockLogService();
+    var mockdb = createMockDbThrowingException();
+    var useradmin = mock(UserManagementService.class);
+    var handlereg = new HandleregServiceProvider();
+    handlereg.setLogservice(logservice);
+    handlereg.setDatasource(mockdb);
+    handlereg.setUseradmin(useradmin);
+    handlereg.activate();
 
-        assertThat(logservice.getLogmessages()).isEmpty(); // verify precondition
-        var totaltHandlebelopPrAarOgMaaned = handlereg.totaltHandlebelopPrAarOgMaaned();
-        assertThat(totaltHandlebelopPrAarOgMaaned).isEmpty();
-        assertThat(logservice.getLogmessages()).isNotEmpty(); // verify warning has been logged
-    }
+    assertThat(logservice.getLogmessages()).isEmpty(); // verify precondition
+    var totaltHandlebelopPrAarOgMaaned = handlereg.totaltHandlebelopPrAarOgMaaned();
+    assertThat(totaltHandlebelopPrAarOgMaaned).isEmpty();
+    assertThat(logservice.getLogmessages()).isNotEmpty(); // verify warning has been logged
+}
 
-    @Test
+@Test
     void testFavoritter() {
-        var logservice = new MockLogService();
-        var useradmin = mock(UserManagementService.class);
-        var handlereg = new HandleregServiceProvider();
+    var logservice = new MockLogService();
+    var useradmin = mock(UserManagementService.class);
+    var handlereg = new HandleregServiceProvider();
         handlereg.setLogservice(logservice);
         handlereg.setDatasource(datasource);
-        handlereg.setUseradmin(useradmin);
-        handlereg.activate();
+    handlereg.setUseradmin(useradmin);
+    handlereg.activate();
 
-        var username = "jod";
-        var favoritterOpprinnelig = handlereg.finnFavoritter(username);
-        assertNotNull(favoritterOpprinnelig);
+    var username = "jod";
+    var favoritterOpprinnelig = handlereg.finnFavoritter(username);
+    assertNotNull(favoritterOpprinnelig);
 
-        // Opprett to favoritter
-        var butikker = handlereg.finnButikker();
-        var butikk1 = butikker.get(1);
-        var favoritter1 = handlereg.leggTilFavoritt(NyFavoritt.with().brukernavn(username).butikk(butikk1).build());
-        assertThat(favoritter1).hasSizeGreaterThan(favoritterOpprinnelig.size());
-        var butikk2 = butikker.get(2);
-        var favoritter2 = handlereg.leggTilFavoritt(NyFavoritt.with().brukernavn(username).butikk(butikk2).build());
+    // Opprett to favoritter
+    var butikker = handlereg.finnButikker();
+    var butikk1 = butikker.get(1);
+    var favoritter1 = handlereg.leggTilFavoritt(NyFavoritt.with().brukernavn(username).butikk(butikk1).build());
+    assertThat(favoritter1).hasSizeGreaterThan(favoritterOpprinnelig.size());
+    var butikk2 = butikker.get(2);
+    var favoritter2 = handlereg.leggTilFavoritt(NyFavoritt.with().brukernavn(username).butikk(butikk2).build());
         assertThat(favoritter2).hasSizeGreaterThan(favoritter1.size());
-        var forsteFavorittIndeks = favoritter1.size() -1;
-        var andreFavorittIndeks = favoritter1.size();
+    var forsteFavorittIndeks = favoritter1.size() -1;
+    var andreFavorittIndeks = favoritter1.size();
         var favoritt1 = favoritter2.get(forsteFavorittIndeks);
-        var favoritt2 = favoritter2.get(andreFavorittIndeks);
-        assertEquals(favoritt1.accountid(), favoritt2.accountid());
-        assertEquals(butikk1, favoritt1.store());
-        assertEquals(butikk2, favoritt2.store());
-        assertThat(favoritt2.rekkefolge()).isGreaterThan(favoritt1.rekkefolge());
+    var favoritt2 = favoritter2.get(andreFavorittIndeks);
+    assertEquals(favoritt1.accountid(), favoritt2.accountid());
+    assertEquals(butikk1, favoritt1.store());
+    assertEquals(butikk2, favoritt2.store());
+    assertThat(favoritt2.rekkefolge()).isGreaterThan(favoritt1.rekkefolge());
 
-        // Bytt rekkefølge på de to favorittene
-        var favoritterSomSkalFlippes = Favorittpar.with().forste(favoritt1).andre(favoritt2).build();
-        var favoritter3 = handlereg.byttRekkefolge(favoritterSomSkalFlippes);
-        assertEquals(favoritter2.size(), favoritter3.size());
-        var flippetFavoritt1 = favoritter3.get(forsteFavorittIndeks);
+    // Bytt rekkefølge på de to favorittene
+    var favoritterSomSkalFlippes = Favorittpar.with().forste(favoritt1).andre(favoritt2).build();
+    var favoritter3 = handlereg.byttRekkefolge(favoritterSomSkalFlippes);
+    assertEquals(favoritter2.size(), favoritter3.size());
+    var flippetFavoritt1 = favoritter3.get(forsteFavorittIndeks);
         var flippetFavoritt2 = favoritter3.get(andreFavorittIndeks);
-        assertEquals(flippetFavoritt1.favouriteid(), favoritt2.favouriteid());
-        assertEquals(flippetFavoritt2.favouriteid(), favoritt1.favouriteid());
-        assertThat(flippetFavoritt2.rekkefolge()).isGreaterThan(flippetFavoritt1.rekkefolge());
+    assertEquals(flippetFavoritt1.favouriteid(), favoritt2.favouriteid());
+    assertEquals(flippetFavoritt2.favouriteid(), favoritt1.favouriteid());
+    assertThat(flippetFavoritt2.rekkefolge()).isGreaterThan(flippetFavoritt1.rekkefolge());
 
         // Slett en favoritt
         assertThat(favoritter3)
             .contains(flippetFavoritt1)
-            .contains(flippetFavoritt2);
+        .contains(flippetFavoritt2);
         var favoritter4 = handlereg.slettFavoritt(flippetFavoritt1);
         assertThat(favoritter4)
             .hasSizeLessThan(favoritter3.size())
             .doesNotContain(flippetFavoritt1)
-            .contains(flippetFavoritt2);
-    }
+        .contains(flippetFavoritt2);
+}
 
-    @Test
+@Test
     void testFinnFavoritterMedFeil() throws Exception {
-        var logservice = new MockLogService();
-        var useradmin = mock(UserManagementService.class);
-        var handlereg = new HandleregServiceProvider();
-        handlereg.setLogservice(logservice);
-        var datasourceThrowingException = mock(DataSource.class);
+    var logservice = new MockLogService();
+    var useradmin = mock(UserManagementService.class);
+    var handlereg = new HandleregServiceProvider();
+    handlereg.setLogservice(logservice);
+    var datasourceThrowingException = mock(DataSource.class);
         when(datasourceThrowingException.getConnection()).thenThrow(SQLException.class);
-        handlereg.setDatasource(datasourceThrowingException);
-        handlereg.setUseradmin(useradmin);
-        handlereg.activate();
+    handlereg.setDatasource(datasourceThrowingException);
+    handlereg.setUseradmin(useradmin);
+    handlereg.activate();
 
-        var exception = assertThrows(HandleregException.class, () -> handlereg.finnFavoritter("jod"));
-        assertThat(exception.getMessage()).startsWith("Failed to retrieve a list of favourites");
-    }
+    var exception = assertThrows(HandleregException.class, () -> handlereg.finnFavoritter("jod"));
+    assertThat(exception.getMessage()).startsWith("Failed to retrieve a list of favourites");
+}
 
     @Test
     void testLeggTilFavorittMedFeil() throws Exception {
-        var logservice = new MockLogService();
-        var useradmin = mock(UserManagementService.class);
-        var handlereg = new HandleregServiceProvider();
-        handlereg.setLogservice(logservice);
-        var datasourceThrowingException = mock(DataSource.class);
+    var logservice = new MockLogService();
+    var useradmin = mock(UserManagementService.class);
+    var handlereg = new HandleregServiceProvider();
+    handlereg.setLogservice(logservice);
+    var datasourceThrowingException = mock(DataSource.class);
         when(datasourceThrowingException.getConnection()).thenThrow(SQLException.class);
-        handlereg.setDatasource(datasourceThrowingException);
-        handlereg.setUseradmin(useradmin);
-        handlereg.activate();
+    handlereg.setDatasource(datasourceThrowingException);
+    handlereg.setUseradmin(useradmin);
+    handlereg.activate();
 
-        var exception = assertThrows(HandleregException.class, () -> handlereg.leggTilFavoritt(null));
-        assertThat(exception.getMessage()).startsWith("Failed to insert a new favourite");
-    }
+    var exception = assertThrows(HandleregException.class, () -> handlereg.leggTilFavoritt(null));
+    assertThat(exception.getMessage()).startsWith("Failed to insert a new favourite");
+}
 
     @Test
     void testSlettFavorittMedFeil() throws Exception {
-        var logservice = new MockLogService();
-        var useradmin = mock(UserManagementService.class);
-        var handlereg = new HandleregServiceProvider();
-        handlereg.setLogservice(logservice);
-        var datasourceThrowingException = mock(DataSource.class);
+    var logservice = new MockLogService();
+    var useradmin = mock(UserManagementService.class);
+    var handlereg = new HandleregServiceProvider();
+    handlereg.setLogservice(logservice);
+    var datasourceThrowingException = mock(DataSource.class);
         when(datasourceThrowingException.getConnection()).thenThrow(SQLException.class);
-        handlereg.setDatasource(datasourceThrowingException);
-        handlereg.setUseradmin(useradmin);
-        handlereg.activate();
+                                                                                         handlereg.setDatasource(datasourceThrowingException);
+    handlereg.setUseradmin(useradmin);
+    handlereg.activate();
 
-        var exception = assertThrows(HandleregException.class, () -> handlereg.slettFavoritt(null));
-        assertThat(exception.getMessage()).startsWith("Failed to delete favourite");
-    }
+    var exception = assertThrows(HandleregException.class, () -> handlereg.slettFavoritt(null));
+    assertThat(exception.getMessage()).startsWith("Failed to delete favourite");
+}
 
     @Test
     void testbyttRekkefolgeMedFeil() throws Exception {
-        var logservice = new MockLogService();
-        var useradmin = mock(UserManagementService.class);
-        var handlereg = new HandleregServiceProvider();
-        handlereg.setLogservice(logservice);
-        var datasourceThrowingException = mock(DataSource.class);
+    var logservice = new MockLogService();
+    var useradmin = mock(UserManagementService.class);
+    var handlereg = new HandleregServiceProvider();
+    handlereg.setLogservice(logservice);
+    var datasourceThrowingException = mock(DataSource.class);
         when(datasourceThrowingException.getConnection()).thenThrow(SQLException.class);
-        handlereg.setDatasource(datasourceThrowingException);
-        handlereg.setUseradmin(useradmin);
+    handlereg.setDatasource(datasourceThrowingException);
+    handlereg.setUseradmin(useradmin);
         handlereg.activate();
 
-        var exception = assertThrows(HandleregException.class, () -> handlereg.byttRekkefolge(null));
-        assertThat(exception.getMessage()).startsWith("Failed to swap order of favourite");
-    }
+    var exception = assertThrows(HandleregException.class, () -> handlereg.byttRekkefolge(null));
+    assertThat(exception.getMessage()).startsWith("Failed to swap order of favourite");
+}
 
     @Test
     void testFinnFavoritterMedAccountidMedFeil() throws Exception {
-        var logservice = new MockLogService();
-        var useradmin = mock(UserManagementService.class);
-        var handlereg = new HandleregServiceProvider();
-        handlereg.setLogservice(logservice);
-        var datasourceThrowingException = mock(DataSource.class);
+    var logservice = new MockLogService();
+    var useradmin = mock(UserManagementService.class);
+    var handlereg = new HandleregServiceProvider();
+    handlereg.setLogservice(logservice);
+    var datasourceThrowingException = mock(DataSource.class);
         when(datasourceThrowingException.getConnection()).thenThrow(SQLException.class);
         handlereg.setDatasource(datasourceThrowingException);
         handlereg.setUseradmin(useradmin);
@@ -705,95 +869,95 @@ class HandleregServiceProviderTest {
 
         var exception = assertThrows(HandleregException.class, () -> handlereg.finnFavoritterMedAccountid(1));
         assertThat(exception.getMessage()).startsWith("Failed to retrieve a list of favourites");
-    }
+}
 
-    @Test
+@Test
     void testFinnSisteRekkefolgeIBrukersFavoritterMedAccountidMedFeil() throws Exception {
-        var logservice = new MockLogService();
-        var useradmin = mock(UserManagementService.class);
-        var handlereg = new HandleregServiceProvider();
-        handlereg.setLogservice(logservice);
-        var datasourceThrowingException = mock(DataSource.class);
-        when(datasourceThrowingException.getConnection()).thenThrow(SQLException.class);
-        handlereg.setDatasource(datasourceThrowingException);
-        handlereg.setUseradmin(useradmin);
-        handlereg.activate();
+    var logservice = new MockLogService();
+    var useradmin = mock(UserManagementService.class);
+    var handlereg = new HandleregServiceProvider();
+    handlereg.setLogservice(logservice);
+    var datasourceThrowingException = mock(DataSource.class);
+    when(datasourceThrowingException.getConnection()).thenThrow(SQLException.class);
+    handlereg.setDatasource(datasourceThrowingException);
+    handlereg.setUseradmin(useradmin);
+    handlereg.activate();
 
-        var connection = mock(Connection.class);
-        when(connection.prepareStatement(anyString())).thenThrow(SQLException.class);
-        var rekkefolge = handlereg.finnSisteRekkefolgeIBrukersFavoritter(connection, "jod");
-        assertEquals(0, rekkefolge);
-        assertThat(logservice.getLogmessages()).isNotEmpty();
-    }
+    var connection = mock(Connection.class);
+    when(connection.prepareStatement(anyString())).thenThrow(SQLException.class);
+    var rekkefolge = handlereg.finnSisteRekkefolgeIBrukersFavoritter(connection, "jod");
+    assertEquals(0, rekkefolge);
+    assertThat(logservice.getLogmessages()).isNotEmpty();
+}
 
-    private DataSource createMockDbWithEmptyResultset() throws SQLException {
-        var statement = mock(PreparedStatement.class);
-        var results = mock(ResultSet.class);
-        when(results.next()).thenReturn(false);
+private DataSource createMockDbWithEmptyResultset() throws SQLException {
+    var statement = mock(PreparedStatement.class);
+    var results = mock(ResultSet.class);
+    when(results.next()).thenReturn(false);
+    when(statement.executeQuery()).thenReturn(results);
+    var mockdb = mock(DataSource.class);
+    var connection = mock(Connection.class);
+    when(connection.prepareStatement(anyString())).thenReturn(statement);
+    when(connection.prepareStatement(anyString(), anyInt(), anyInt())).thenReturn(statement);
+    when(mockdb.getConnection()).thenReturn(connection);
+    return mockdb;
+}
+
+private DataSource createMockDbWithResultSetThatThrowsExceptionWhenIterated() throws SQLException {
+    var statement = mock(PreparedStatement.class);
+    var results = mock(ResultSet.class);
+    when(results.next()).thenThrow(SQLException.class);
         when(statement.executeQuery()).thenReturn(results);
-        var mockdb = mock(DataSource.class);
-        var connection = mock(Connection.class);
-        when(connection.prepareStatement(anyString())).thenReturn(statement);
-        when(connection.prepareStatement(anyString(), anyInt(), anyInt())).thenReturn(statement);
-        when(mockdb.getConnection()).thenReturn(connection);
-        return mockdb;
-    }
+    var mockdb = mock(DataSource.class);
+    var connection = mock(Connection.class);
+    when(connection.prepareStatement(anyString())).thenReturn(statement);
+    when(connection.prepareStatement(anyString(), anyInt(), anyInt())).thenReturn(statement);
+    when(mockdb.getConnection()).thenReturn(connection);
+    return mockdb;
+}
 
-    private DataSource createMockDbWithResultSetThatThrowsExceptionWhenIterated() throws SQLException {
-        var statement = mock(PreparedStatement.class);
-        var results = mock(ResultSet.class);
-        when(results.next()).thenThrow(SQLException.class);
-        when(statement.executeQuery()).thenReturn(results);
-        var mockdb = mock(DataSource.class);
-        var connection = mock(Connection.class);
-        when(connection.prepareStatement(anyString())).thenReturn(statement);
-        when(connection.prepareStatement(anyString(), anyInt(), anyInt())).thenReturn(statement);
-        when(mockdb.getConnection()).thenReturn(connection);
-        return mockdb;
-    }
-
-    private static DataSource createDataSource(String dbname) throws SQLException {
-        var derbyDataSourceFactory = new DerbyDataSourceFactory();
-        var properties = new Properties();
-        properties.setProperty(DataSourceFactory.JDBC_URL, "jdbc:derby:memory:" + dbname + ";create=true");
-        return derbyDataSourceFactory.createDataSource(properties);
+private static DataSource createDataSource(String dbname) throws SQLException {
+    var derbyDataSourceFactory = new DerbyDataSourceFactory();
+    var properties = new Properties();
+    properties.setProperty(DataSourceFactory.JDBC_URL, "jdbc:derby:memory:" + dbname + ";create=true");
+    return derbyDataSourceFactory.createDataSource(properties);
     }
 
     private static DataSource createDataSourceAndAddSchema(String dbname) throws SQLException {
         var datasource = createDataSource(dbname);
-        var logservice = new MockLogService();
-        var runner = new HandleregTestDbLiquibaseRunner();
-        runner.setLogService(logservice);
-        runner.activate();
-        runner.prepare(datasource);
-        return datasource;
-    }
+    var logservice = new MockLogService();
+    var runner = new HandleregTestDbLiquibaseRunner();
+                                                       runner.setLogService(logservice);
+    runner.activate();
+    runner.prepare(datasource);
+    return datasource;
+}
 
-    private DataSource createMockDbThrowingException() throws SQLException {
-        var mockdb = mock(DataSource.class);
-        var connection = mock(Connection.class);
-        when(connection.prepareStatement(anyString())).thenThrow(SQLException.class);
-        when(mockdb.getConnection()).thenReturn(connection);
-        return mockdb;
-    }
+private DataSource createMockDbThrowingException() throws SQLException {
+    var mockdb = mock(DataSource.class);
+    var connection = mock(Connection.class);
+    when(connection.prepareStatement(anyString())).thenThrow(SQLException.class);
+    when(mockdb.getConnection()).thenReturn(connection);
+    return mockdb;
+}
 
-    private int finnSisteRekkefolgeForgruppe(int gruppe) throws Exception {
-        try (var connection = datasource.getConnection()) {
+private int finnSisteRekkefolgeForgruppe(int gruppe) throws Exception {
+    try (var connection = datasource.getConnection()) {
             try (var statement = connection.prepareStatement("select rekkefolge from stores where gruppe=? order by rekkefolge desc fetch next 1 rows only")) {
-                statement.setInt(1, gruppe);
-                try (var results = statement.executeQuery()) {
-                    if (results.next()) {
-                        return results.getInt(1);
-                    }
-                }
+        statement.setInt(1, gruppe);
+        try (var results = statement.executeQuery()) {
+            if (results.next()) {
+                return results.getInt(1);
             }
         }
+        }
+    }
 
         return -1;
     }
 
     private Butikk endreTittel(Butikk butikk, String butikknavn) {
-        return Butikk.with(butikk).butikknavn(butikknavn).build();
-    }
+    return Butikk.with(butikk).butikknavn(butikknavn).build();
+}
 
 }

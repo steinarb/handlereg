@@ -19,6 +19,7 @@ export default function LeggtilEndreSlette() {
             </div>
             <div className="content-wrapper navigation-link-list">
                 <Link className="pure-button" to="/favoritter">Favoritter <ChevronRight/></Link>
+                <Link className="pure-button" to="/endrehandling">Endre handling <ChevronRight/></Link>
                 <Link className="pure-button" to="/nybutikk">Ny butikk <ChevronRight/></Link>
                 <Link className="pure-button" to="/endrebutikk">Endre butikk <ChevronRight/></Link>
             </div>

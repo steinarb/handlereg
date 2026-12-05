@@ -35,6 +35,7 @@ import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.log.LogService;
 import org.osgi.service.log.Logger;
 
+import no.priv.bang.handlereg.services.Account;
 import no.priv.bang.handlereg.services.Butikk;
 import no.priv.bang.handlereg.services.ButikkCount;
 import no.priv.bang.handlereg.services.ButikkDate;
@@ -49,15 +50,17 @@ import no.priv.bang.handlereg.services.Oversikt;
 import no.priv.bang.handlereg.services.SumYear;
 import no.priv.bang.handlereg.services.SumYearMonth;
 import no.priv.bang.handlereg.services.Transaction;
+import no.priv.bang.jdbc.sqldumper.ResultSetSqlDumper;
 import no.priv.bang.osgiservice.users.Role;
 import no.priv.bang.osgiservice.users.UserManagementService;
 
 import static java.lang.String.format;
+import static java.util.Optional.empty;
 import static no.priv.bang.handlereg.services.HandleregConstants.*;
 
 @Component(service=HandleregService.class, immediate=true)
 public class HandleregServiceProvider implements HandleregService {
-
+    private ResultSetSqlDumper dumper = new ResultSetSqlDumper();
     private static final String STORE_NAME = "store_name";
     private static final String REKKEFOLGE = "rekkefolge";
     private static final String GRUPPE = "gruppe";
@@ -168,19 +171,33 @@ public class HandleregServiceProvider implements HandleregService {
                 statement.setInt(3, pageSize);
                 try (var results = statement.executeQuery()) {
                     while(results.next()) {
-                        var transaction = Transaction.with()
-                            .transactionId(results.getInt(TRANSACTION_ID))
-                            .handletidspunkt(ZonedDateTime.ofInstant(results.getTimestamp("transaction_time").toInstant(), ZoneId.systemDefault()))
-                            .butikk(results.getString(STORE_NAME))
-                            .storeId(results.getInt(STORE_ID))
-                            .belop(results.getDouble("transaction_amount"))
-                            .build();
-                        handlinger.add(transaction);
+                        handlinger.add(unpackTransaction(results));
                     }
                 }
             }
         } catch (SQLException e) {
             throw new HandleregException(format("Failed to retrieve a list of transactions for account number %d", userId), e);
+        }
+
+        return handlinger;
+    }
+
+    @Override
+    public List<Transaction> findTransactionsAllUsers(int pageNumber, int pageSize) {
+        var handlinger = new ArrayList<Transaction>();
+        var sql = "select t.transaction_id, t.transaction_time, s.store_name, s.store_id, t.transaction_amount from transactions t join stores s on s.store_id=t.store_id order by t.transaction_time desc offset ? rows fetch next ? rows only";
+        try(var connection = datasource.getConnection()) {
+            try (var statement = connection.prepareStatement(sql)) {
+                statement.setInt(1, pageNumber * pageSize);
+                statement.setInt(2, pageSize);
+                try (var results = statement.executeQuery()) {
+                    while(results.next()) {
+                        handlinger.add(unpackTransaction(results));
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            throw new HandleregException("Failed to retrieve a list of transactions for all accounts", e);
         }
 
         return handlinger;
@@ -205,6 +222,54 @@ public class HandleregServiceProvider implements HandleregService {
     }
 
     @Override
+    public Optional<Transaction> findTransaction(int transactionId) {
+        var sql = "select t.transaction_id, t.transaction_time, t.store_id, t.transaction_amount, t.account_id from transactions t where t.transaction_id=?";
+        try(var connection = datasource.getConnection()) {
+            try (var statement = connection.prepareStatement(sql)) {
+                statement.setInt(1, transactionId);
+                try (var results = statement.executeQuery()) {
+                    if(results.next()) {
+                        logger.trace("transaction in findTransaction {}", dumper.prettyPrintResultSetRow(results));
+                        return Optional.of(Transaction.with()
+                            .transactionId(results.getInt(TRANSACTION_ID))
+                            .handletidspunkt(ZonedDateTime.ofInstant(results.getTimestamp("transaction_time").toInstant(), ZoneId.systemDefault()))
+                            .storeId(results.getInt(STORE_ID))
+                            .belop(results.getDouble("transaction_amount"))
+                            .accountId(results.getInt("account_id"))
+                            .build()
+                        );
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            throw new HandleregException(format("Failed to retrieve transaction with transactionId %d", transactionId), e);
+        }
+
+        return empty();
+    }
+
+    @Override
+    public Optional<Transaction> modifyExistingTransaction(Transaction modifiedTransaction) {
+        var transactionId = modifiedTransaction.transactionId();
+        var sql = "update transactions set transaction_time=?, store_id=?, transaction_amount=?, account_id=? where transaction_id=?";
+        try(var connection = datasource.getConnection()) {
+            try (var statement = connection.prepareStatement(sql)) {
+                statement.setTimestamp(1, Timestamp.from(modifiedTransaction.handletidspunkt().toInstant()));
+                statement.setInt(2, modifiedTransaction.storeId());
+                statement.setDouble(3, modifiedTransaction.belop());
+                statement.setInt(4, modifiedTransaction.accountId());
+                statement.setInt(5, transactionId);
+                var updatedRows = statement.executeUpdate();
+                logger.trace("Updated {} rows for transaction {}", updatedRows, transactionId);
+            }
+        } catch (SQLException e) {
+            throw new HandleregException(format("Failed to retrieve transaction with transactionId %d", transactionId), e);
+        }
+
+        return findTransaction(modifiedTransaction.transactionId());
+    }
+
+    @Override
     public List<Butikk> finnButikker() {
         var butikker = new ArrayList<Butikk>();
         var sql = "select store_id, store_name, gruppe, rekkefolge from stores where not deaktivert order by gruppe, rekkefolge";
@@ -226,6 +291,30 @@ public class HandleregServiceProvider implements HandleregService {
             throw new HandleregException("Failed to retrieve a list of stores", e);
         }
         return butikker;
+    }
+
+    @Override
+    public List<Account> findAccounts() {
+        var accounts = new ArrayList<Account>();
+        var sql = "select account_id, username from accounts";
+        try (var connection = datasource.getConnection()) {
+            try (var statement = connection.prepareStatement(sql)) {
+                try (var results = statement.executeQuery()) {
+                    while(results.next()) {
+                        var username = results.getString("username");
+                        var user = useradmin.getUser(username);
+                        var account = Account.with()
+                            .accountId(results.getInt("account_id"))
+                            .user(user)
+                            .build();
+                        accounts.add(account);
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            throw new HandleregException("Failed to retrieve a list of accounts", e);
+        }
+        return accounts;
     }
 
     @Override
@@ -543,6 +632,17 @@ public class HandleregServiceProvider implements HandleregService {
         }
 
         return 0;
+    }
+
+    private Transaction unpackTransaction(ResultSet results) throws SQLException {
+        var transaction = Transaction.with()
+            .transactionId(results.getInt(TRANSACTION_ID))
+            .handletidspunkt(ZonedDateTime.ofInstant(results.getTimestamp("transaction_time").toInstant(), ZoneId.systemDefault()))
+            .butikk(results.getString(STORE_NAME))
+            .storeId(results.getInt(STORE_ID))
+            .belop(results.getDouble("transaction_amount"))
+            .build();
+        return transaction;
     }
 
     private void addRolesIfNotpresent() {
