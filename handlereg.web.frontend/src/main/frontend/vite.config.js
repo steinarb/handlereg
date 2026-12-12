@@ -1,17 +1,28 @@
 import { defineConfig } from 'vite';
 import path from 'path';
 import fs from 'fs';
+import { fileURLToPath } from 'url';
 import { parse } from '@babel/parser';
 import traverse from '@babel/traverse';
 import * as t from "@babel/types";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
 export default defineConfig({
     plugins: [exportRoutesPlugin()],
+    resolve: {
+        alias: {
+            api: path.resolve(__dirname, 'src/api.js'),
+        },
+    },
     build: {
         minify: false,
         sourcemap: true,
         manifest: true,
-        rollupOptions: {
+        rolldownOptions: {
+            checks: {
+                moduleLevelDirective: false,
+            },
             // overwrite default .html entry
             input: 'src/index.jsx',
             output: {
@@ -33,29 +44,25 @@ function exportRoutesPlugin() {
 
         async transform(src, id) {
             if (!id.includes('node_modules') && !id.includes('commonjsHelpers') && id.includes('.jsx')) {
-                // This is a rollup plugin that runs after esbuild, so code in src has already been processed
-                // from JSX to plain JS (i.e. the JSX stuff is gone...).
-                // Have to read the raw file from disk to find the JSX tags.
-                fs.readFile(id, 'utf-8', (err, data) => {
-                    const ast = parse(data, {
-                        sourceType: 'module',
-                        plugins: ['jsx'],
-                    });
+                const data = await fs.promises.readFile(id, 'utf-8');
+                const ast = parse(data, {
+                    sourceType: 'module',
+                    plugins: ['jsx'],
+                });
 
-                    traverse(ast, {
-                        enter(path) {
-                            if (t.isJSXElement(path.node)) {
-                                const elementName = path.node.openingElement.name.name;
-                                if (elementName === 'Route') {
-                                    path.node.openingElement.attributes.forEach((attribute) => {
-                                        if (attribute.name.name === 'path') {
-                                            routePaths.add( attribute.value.value);
-                                        }
-                                    });
-                                }
+                traverse(ast, {
+                    enter(path) {
+                        if (t.isJSXElement(path.node)) {
+                            const elementName = path.node.openingElement.name.name;
+                            if (elementName === 'Route') {
+                                path.node.openingElement.attributes.forEach((attribute) => {
+                                    if (attribute.name && attribute.name.name === 'path' && attribute.value) {
+                                        routePaths.add(attribute.value.value);
+                                    }
+                                });
                             }
                         }
-                    });
+                    }
                 });
             }
         },
@@ -69,4 +76,4 @@ function exportRoutesPlugin() {
             fs.writeFileSync(filePath, fileContent);
         },
     };
-};
+}
