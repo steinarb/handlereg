@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useSwipeable } from 'react-swipeable';
 import { useSelector, useDispatch } from 'react-redux';
@@ -19,10 +20,13 @@ export default function FavoritterLeggTil() {
     const favorittbutikk = useSelector(state => state.favorittbutikk);
     const [ postFavorittLeggtil ] = usePostFavorittLeggtilMutation();
     const ledigeButikker = butikker.filter(butikk => !favoritter.find(fav => fav.store.storeId === butikk.storeId));
+    const [butikknavn, setButikknavn] = useState(ledigeButikker.find(b => b.storeId === favorittbutikk)?.butikknavn ?? '');
     const ingenButikkValgt = favorittbutikk === -1;
     const dispatch = useDispatch();
     const onLeggTilFavorittClicked = async () => {
-        await postFavorittLeggtil({ brukernavn, butikk: { storeId: favorittbutikk }});
+        await postFavorittLeggtil({ brukernavn, butikk: { storeId: favorittbutikk }}).unwrap();
+        dispatch(VELG_FAVORITTBUTIKK(-1));
+        setButikknavn('');
     }
     const navigate = useNavigate();
     const swipeHandlers = useSwipeable({
@@ -42,10 +46,21 @@ export default function FavoritterLeggTil() {
                     { favoritter.map(f => <div className="favourite" key={'favoritt_' + f.favouriteid}>{f.store.butikknavn}</div>) }
                 </div>
                 <form className="pure-form pure-form-aligned" onSubmit={ e => { e.preventDefault(); }}>
-                    <select value={favorittbutikk} onChange={e => dispatch(VELG_FAVORITTBUTIKK(parseInt(e.target.value)))}>
-                        <option key="butikk_-1" value="-1" />
-                        { ledigeButikker.map(b => <option key={'butikk_' + b.storeId.toString()} value={b.storeId}>{b.butikknavn}</option>) }
-                    </select>
+                    <input
+                        list="butikker"
+                        id="valgt-butikk"
+                        name="valgt-butikk"
+                        value={butikknavn}
+                        onChange={e => {
+                            const valgtButikk = finnButikkFraNavn(e, ledigeButikker);
+                            dispatch(VELG_FAVORITTBUTIKK(valgtButikk ? valgtButikk.storeId : -1));
+                            setButikknavn(e.target.value);
+                        }}
+                    />
+                    <datalist id="butikker">
+                        <option key="-1" value="" />
+                        { ledigeButikker.map(b => <option key={b.storeId} value={b.butikknavn} />) }
+                    </datalist>
                     <div>
                         <button className="pure-button pure-button-primary" disabled={ingenButikkValgt} onClick={onLeggTilFavorittClicked}>Legg til favoritt</button>
                     </div>
@@ -53,4 +68,9 @@ export default function FavoritterLeggTil() {
             </div>
         </div>
     );
+}
+
+function finnButikkFraNavn(e, butikker) {
+    const butikknavn = e.target.value;
+    return butikker.find(b => b.butikknavn === butikknavn);
 }
