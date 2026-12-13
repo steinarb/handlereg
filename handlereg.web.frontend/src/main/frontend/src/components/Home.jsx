@@ -39,9 +39,11 @@ export default function Home() {
             <div className="content-wrapper navigation-link-list">
                 <Link className="pure-button" to="/statistikk">Statistikk <ChevronRight/></Link>
                 <Link className="pure-button" to="/leggetilendreslette">Legge til/Endre/Slette <ChevronRight/></Link>
-                <NyHandlingForm username={oversikt.brukernavn} />
-                <Kvittering/>
-                <p>Dine siste innkjøp, er:</p>
+                <div className="stickyTop">
+                    <NyHandlingForm username={oversikt.brukernavn} />
+                    <Kvittering/>
+                    <p>Dine siste innkjøp, er:</p>
+                </div>
                 <div>
                     <table className="pure-table pure-table-bordered">
                         <thead>
