@@ -5,7 +5,6 @@ import {
     useGetHandlingeralleInfiniteQuery,
 } from '../api';
 import { velgHandling } from '../reducers/valgtHandlingSlice';
-import ChevronRight from './bootstrap/ChevronRight';
 import EndreHandlingForm from './EndreHandlingForm';
 
 export default function EndreHandling() {
@@ -25,8 +24,6 @@ export default function EndreHandling() {
                 </ul>
             </div>
             <div className="content-wrapper navigation-link-list">
-                <Link className="pure-button" to="/statistikk">Statistikk <ChevronRight/></Link>
-                <Link className="pure-button" to="/leggetilendreslette">Legge til/Endre/Slette <ChevronRight/></Link>
                 <div className="stickyTop">
                     <EndreHandlingForm />
                 </div>
