@@ -237,7 +237,6 @@ class HandleregWebApiTest extends ShiroTestBase {
         var request = buildRequest("/handling/123")
             .setMethod("PUT")
             .setContentType(MediaType.APPLICATION_JSON)
-            .addHeader("Content-Type", MediaType.APPLICATION_JSON)
             .setBodyContent(postBody);
         var response = new MockHttpServletResponse();
 
@@ -556,7 +555,6 @@ class HandleregWebApiTest extends ShiroTestBase {
         var request = buildRequest(resource);
         request.setMethod("POST");
         request.setContentType(contenttype);
-        request.addHeader("Content-Type", contenttype);
         return request;
     }
 
