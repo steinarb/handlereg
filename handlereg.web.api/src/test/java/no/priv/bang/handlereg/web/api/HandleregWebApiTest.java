@@ -30,9 +30,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
-import javax.servlet.ServletConfig;
-import javax.servlet.ServletContext;
-import javax.ws.rs.core.MediaType;
+import jakarta.servlet.ServletConfig;
+import jakarta.servlet.ServletContext;
+import jakarta.ws.rs.core.MediaType;
 
 import org.apache.shiro.web.util.WebUtils;
 import org.glassfish.jersey.server.ServerProperties;

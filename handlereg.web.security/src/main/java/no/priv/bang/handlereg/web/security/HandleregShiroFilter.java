@@ -1,5 +1,5 @@
 /*
- * Copyright 2018-2025 Steinar Bang
+ * Copyright 2018-2026 Steinar Bang
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -17,7 +17,7 @@ package no.priv.bang.handlereg.web.security;
 
 import static org.osgi.service.http.whiteboard.HttpWhiteboardConstants.*;
 
-import javax.servlet.Filter;
+import jakarta.servlet.Filter;
 
 import org.apache.shiro.config.Ini;
 import org.apache.shiro.realm.Realm;
