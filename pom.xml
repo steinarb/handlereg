@@ -151,6 +151,11 @@
                 <version>${shiro.version}</version>
             </dependency>
             <dependency>
+                <groupId>ch.qos.logback</groupId>
+                <artifactId>logback-classic</artifactId>
+                <version>1.6.10</version>
+            </dependency>
+            <dependency>
                 <groupId>no.priv.bang.handlereg</groupId>
                 <artifactId>handlereg.db.liquibase</artifactId>
                 <version>${project.version}</version>
