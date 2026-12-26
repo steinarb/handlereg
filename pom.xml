@@ -124,13 +124,6 @@
                 <scope>import</scope>
             </dependency>
             <dependency>
-                <groupId>org.apache.shiro</groupId>
-                <artifactId>shiro-bom</artifactId>
-                <version>${shiro.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-            <dependency>
                 <groupId>no.priv.bang.jdbc</groupId>
                 <artifactId>jdbc-bom</artifactId>
                 <version>1.4.0</version>
@@ -146,6 +139,16 @@
                 <groupId>org.webjars.bower</groupId>
                 <artifactId>open-iconic</artifactId>
                 <version>${open-iconic.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.shiro</groupId>
+                <artifactId>shiro-core</artifactId>
+                <version>${shiro.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.shiro</groupId>
+                <artifactId>shiro-web</artifactId>
+                <version>${shiro.version}</version>
             </dependency>
             <dependency>
                 <groupId>no.priv.bang.handlereg</groupId>
