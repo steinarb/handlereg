@@ -30,9 +30,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
-import javax.servlet.ServletConfig;
-import javax.servlet.ServletContext;
-import javax.ws.rs.core.MediaType;
+import jakarta.servlet.ServletConfig;
+import jakarta.servlet.ServletContext;
+import jakarta.ws.rs.core.MediaType;
 
 import org.apache.shiro.web.util.WebUtils;
 import org.glassfish.jersey.server.ServerProperties;
@@ -237,7 +237,6 @@ class HandleregWebApiTest extends ShiroTestBase {
         var request = buildRequest("/handling/123")
             .setMethod("PUT")
             .setContentType(MediaType.APPLICATION_JSON)
-            .addHeader("Content-Type", MediaType.APPLICATION_JSON)
             .setBodyContent(postBody);
         var response = new MockHttpServletResponse();
 
@@ -556,7 +555,6 @@ class HandleregWebApiTest extends ShiroTestBase {
         var request = buildRequest(resource);
         request.setMethod("POST");
         request.setContentType(contenttype);
-        request.addHeader("Content-Type", contenttype);
         return request;
     }
 
